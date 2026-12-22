@@ -9,25 +9,30 @@ Rencana Distribusi Murup (agar banyak orang bisa memakai)
      ikon, policy Polkit, dokumentasi.
 
 2. GitHub Releases + checksum (langkah berikutnya, tanpa server)
-   - Tag rilis: git tag -s v0.1.0 && git push --tags
-   - Lampirkan .deb + SHA256SUMS + catatan rilis.
-   - Halaman unduh sederhana (GitHub Pages) berisi tombol:
-     "Unduh untuk Ubuntu 24.04" -> murup_0.1.0_all.deb
-   - Verifikasi: sha256sum -c SHA256SUMS
+   - Repo git lokal sudah ada (commit + tag v0.1.0 bertanda tangan GPG).
+   - Buat repo di GitHub (akun SSH terverifikasi: cahyod), lalu:
+       git remote add origin git@github.com:cahyod/murup.git
+       git push -u origin main --tags
+   - Lampirkan dist/murup_0.1.0_all.deb, dist/SHA256SUMS,
+     dist/SHA256SUMS.asc, dist/RELEASE-NOTES-v0.1.0.md, dan
+     dist/murup-signing-key.asc ke halaman Release.
+   - Verifikasi: sha256sum -c SHA256SUMS && gpg --verify SHA256SUMS.asc SHA256SUMS
 
 3. PPA Launchpad (auto-update lewat apt, khusus Ubuntu)
-   Persyaratan: akun Launchpad + GPG key dengan email wecare@cahyo.web.id.
-   - Buat kunci: gpg --full-generate-key   (email: wecare@cahyo.web.id)
-   - Daftarkan kunci ke Launchpad: gpg --send-keys <KEYID>, lalu impor di
-     https://launchpad.net/~<user>/+editpgpkeys
-   - Siapkan paket source: debian/ sudah ada; tambahkan
-     debian/source/format ("3.0 (native)" untuk versi sederhana).
-   - Build source: dpkg-buildpackage -S -sa -k<KEYID>
+   Prasyarat lokal: sudo apt install debhelper dput
+   Kunci GPG sudah dibuat:
+     Fingerprint: 9C53 02C1 07B7 E312 B75C 54BA 6396 E263 6288 8AE2
+     Email      : wecare@cahyo.web.id (kedaluwarsa 2028-12-21, tanpa passphrase)
+   - Ekspor kunci publik: gpg --armor --export wecare@cahyo.web.id
+     lalu impor di https://launchpad.net/~<user>/+editpgpkeys
+   - Siapkan paket source (dari direktori bernama `murup`):
+       dpkg-buildpackage -S -sa -k9C5302C107B7E312B75C54BA6396E26362888AE2
+     (uji cepat tanpa debhelper: dpkg-source -b . -> .dsc + .tar.xz)
    - Unggah: dput ppa:<user>/murup ../murup_0.1.0_source.changes
    - Pengguna: sudo add-apt-repository ppa:<user>/murup
                sudo apt update && sudo apt install murup
    - Pembaruan otomatis lewat pembaruan sistem.
-   - Tanda tangani juga rilis GitHub: gpg --detach-sign SHA256SUMS
+   - Tanda tangani juga rilis GitHub: gpg --detach-sign --armor SHA256SUMS
 
 4. Flatpak / Flathub (untuk semua distro Linux)
    - Manifest org.murup.Murup.yml (runtime org.gnome.Platform 47).
