@@ -1,0 +1,22 @@
+#!/usr/bin/make -f
+# debian/rules untuk membangun paket Murup (meson + dh).
+export DH_VERBOSE = 1
+export PYTHON = /usr/bin/python3
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+	meson setup debian/build --prefix=/usr --buildtype=release
+
+override_dh_auto_build:
+	ninja -C debian/build
+
+override_dh_auto_test:
+	$(PYTHON) -m unittest discover -s tests -v
+
+override_dh_auto_install:
+	DESTDIR=$(CURDIR)/debian/murup ninja -C debian/build install
+
+override_dh_auto_clean:
+	rm -rf debian/build debian/murup

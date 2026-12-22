@@ -1,0 +1,23 @@
+Source: murup
+Section: utils
+Priority: optional
+Maintainer: Murup Project <wecare@cahyo.web.id>
+Build-Depends: debhelper-compat (= 13), meson, ninja-build, python3
+Standards-Version: 4.6.2
+Rules-Requires-Root: no
+Homepage: https://github.com/cahyod/murup
+
+Package: murup
+Architecture: all
+Depends: ${misc:Depends}, python3 (>= 3.10), python3-gi, gir1.2-gtk-4.0,
+ gir1.2-adw-1, udisks2, pkexec | policykit-1, parted, dosfstools, ntfs-3g,
+ p7zip-full, gdisk, e2fsprogs, grub2-common, grub-efi-amd64-bin, xorriso
+Recommends: f3, smartmontools, syslinux, extlinux
+Description: Pembuat USB bootable modern untuk Ubuntu Desktop
+ Murup membuat media instalasi USB (bootable) dari berkas ISO/IMG Linux
+ maupun Windows. Fitur utama: deteksi USB otomatis dengan proteksi disk
+ internal, validasi checksum, dukungan skema GPT/MBR, dan persistent
+ storage untuk distro Linux Live (casper-rw/live-boot).
+ .
+ Antarmuka GTK4 + Libadwaita berjalan sebagai pengguna biasa; operasi
+ penulisan dan partisi dijalankan lewat Polkit (pkexec).

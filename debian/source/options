@@ -1,0 +1,7 @@
+tar-ignore = build
+tar-ignore = build-deb
+tar-ignore = build-deb-root
+tar-ignore = dist
+tar-ignore = .git
+tar-ignore = *.pyc
+tar-ignore = __pycache__
