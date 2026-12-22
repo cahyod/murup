@@ -1,0 +1,77 @@
+Berikut adalah draf Product Requirements Document (PRD) untuk aplikasi Murup, pembuat USB bootable modern untuk Ubuntu Desktop 24.04+.
+
+Product Requirements Document (PRD)
+
+Nama Produk: Murup
+Versi Dokumen: 1.0 (MVP)
+Target Platform: Ubuntu Desktop 24.04 LTS (Noble Numbat) ke atas (GNOME / Wayland)
+
+1. Ringkasan Produk
+
+Murup (bahasa Jawa: menyala) adalah aplikasi desktop open-source berbasis Linux untuk membuat media instalasi USB (USB bootable) dari berbagai berkas citra sistem operasi (ISO/IMG). Aplikasi ini dirancang sebagai alternatif modern di Ubuntu yang menggabungkan kemudahan antarmuka khas GNOME dengan kelengkapan fitur layaknya Rufus di Windows.
+
+2. Latar Belakang & Masalah
+
+• Keterbatasan alat bawaan: Startup Disk Creator bawaan Ubuntu hanya mendukung ISO berbasis Ubuntu/Debian dan minim opsi partisi.
+• Masalah kompatibilitas ISO Windows: Pengguna Linux sering kesulitan membuat bootable Windows 10/11 yang membutuhkan pembagian partisi khusus (NTFS/FAT32 + UEFI:NTFS) tanpa bantuan terminal atau script manual.
+• Kebutuhan keamanan data: Risiko salah memilih drive (menimpa disk sistem) saat menggunakan perintah dd di terminal.
+
+3. Target Pengguna
+
+1. Pengguna Desktop Ubuntu Harian: Membutuhkan cara cepat dan aman untuk mencoba distro Linux lain atau menginstal ulang OS.
+2. Teknisi IT / SysAdmin: Membutuhkan dukungan pembuatan bootable Windows (termasuk bypass syarat TPM/RAM) serta dukungan skema partisi MBR dan GPT secara fleksibel.
+
+4. Fitur Utama (MVP - Versi 1.0)
+
+
+A. Manajemen Perangkat & Berkas
+
+• Deteksi USB Otomatis: Mendeteksi otomatis perangkat USB removable saat dicolokkan/dicabut menggunakan UDisks2.
+• Proteksi Disk Sistem: Menyembunyikan internal hard drive/SSD secara default untuk mencegah penghapusan data tidak sengaja.
+• Seleksi & Validasi Berkas: Mendukung format .iso dan .img, lengkap dengan fitur pengecekan checksum (SHA256 / MD5) bawaan sebelum proses flashing.
+
+B. Opsi Partisi & Sistem Berkas (Nilai Jual Utama)
+
+• Skema Partisi: Pilihan manual atau otomatis antara GPT (UEFI) dan MBR (BIOS/UEFI-CSM).
+• Sistem Berkas: Dukungan format FAT32, NTFS, dan exFAT.
+• Dukungan ISO Windows: Kemampuan mengekstrak ISO Windows modern (ukuran install.wim > 4GB) dan menyuntikkan bootloader UEFI:NTFS secara otomatis.
+• Persistent Storage: Opsi mengalokasikan ruang penyimpanan persisten untuk distro Ubuntu/Debian Live (detail cara kerja & skema partisi: lihat dok/TEKNIS bagian 6).
+
+C. Pengalaman Pengguna (UI/UX)
+
+• Antarmuka Native Ubuntu 24.04+: Dibangun menggunakan GTK4 + Libadwaita agar selaras dengan tema sistem GNOME terbaru (mendukung mode terang/gelap).
+• Indikator Progres Real-time: Menampilkan persentase, kecepatan tulis (MB/s), estimasi waktu selesai, dan log proses di bagian bawah.
+• Dukungan CLI: Bisa dijalankan lewat terminal (contoh: murup --iso file.iso --device /dev/sdb) untuk kebutuhan otomasi.
+
+5. Fitur Tahap Lanjutan (Post-MVP / v1.1+)
+
+• Opsi Kustomisasi Windows 11: Kotak centang untuk melewati syarat RAM 4GB, Secure Boot, dan TPM 2.0, serta pembuatan akun lokal otomatis.
+• Unduh ISO Langsung: Integrasi unduhan ISO resmi Ubuntu, Debian, Fedora, atau Arch langsung dari dalam aplikasi.
+• Lokalisasi Bahasa: Antarmuka tersedia dalam Bahasa Indonesia, Bahasa Jawa (Ngoko/Krama), dan Bahasa Inggris.
+
+6. Spesifikasi & Arsitektur Teknis
+
+• Bahasa Pemrograman: Rust atau Python (PyGObject) untuk antarmuka & logika inti.
+• UI Framework: GTK4 + Libadwaita.
+• Backend Disk & Privilege:
+	• UDisks2 (D-Bus) untuk mounting dan unmounting aman.
+	• Polkit (pkexec) untuk meminta hak akses root hanya pada saat proses pemartisian dan penulisan blok data berlangsung (UI tetap berjalan sebagai pengguna biasa).
+	• Utilitas sistem: parted, mkfs.vfat, mkfs.ntfs, wimlib (untuk memecah install.wim jika perlu), dan grub2.
+• Distribusi Paket: Paket .deb (PPA/GitHub Releases), Snap (Ubuntu App Center), dan Flatpak.
+
+7. Alur Pengguna (User Flow)
+
+1. Pengguna membuka Murup dan mencolokkan flashdisk.
+2. Pengguna memilih drive USB tujuan dan memilih berkas ISO.
+3. Aplikasi otomatis mendeteksi tipe ISO (Linux Hybrid atau Windows) dan mengatur rekomendasi Skema Partisi (GPT/MBR) serta File System.
+4. Pengguna menekan tombol "Mulai" (Start).
+5. Muncul dialog konfirmasi peringatan bahwa seluruh data di USB akan dihapus, diikuti jendela autentikasi kata sandi (Polkit).
+6. Proses format dan penulisan berjalan hingga muncul notifikasi sistem bahwa USB bootable siap digunakan.
+
+8. Metrik Keberhasilan (KPI)
+
+• Keandalan: Tingkat keberhasilan booting > 99% pada perangkat keras UEFI maupun Legacy BIOS untuk ISO Linux populer dan Windows 10/11.
+• Kecepatan: Kecepatan penulisan menyamai perintah dd murni (terbatas hanya pada kecepatan baca/tulis USB).
+• Keamanan: Nol insiden terhapusnya partisi sistem internal akibat kesalahan deteksi perangkat.
+Apakah kamu ingin saya melanjutkan dokumen ini ke bagian yang lebih spesifik, seperti:
+Struktur proyek & contoh kode awal (menggunakan Python + GTK4 atau Rust)?Desain wireframe antarmuka berbasis Libadwaita?Logika teknis penanganan ISO Windows di Linux?

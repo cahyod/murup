@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Murup
+GenericName=USB Bootable Maker
+Comment=Buat USB bootable dari ISO Linux dan Windows
+Exec=murup
+Icon=org.murup.Murup
+Terminal=false
+Categories=System;Utility;
+Keywords=usb;bootable;iso;flashdisk;rufus;dd;
+StartupNotify=true

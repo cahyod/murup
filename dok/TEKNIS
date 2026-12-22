@@ -1,0 +1,336 @@
+Berikut adalah kelanjutan teknis untuk PRD Murup, mencakup struktur proyek, contoh kode awal (Python + GTK4/Libadwaita), wireframe antarmuka, dan alur teknis penanganan ISO Windows di Ubuntu 24.04+.
+
+1. Desain Wireframe Antarmuka (GTK4 + Libadwaita)
+
+Desain mengadopsi gaya Adw.PreferencesPage (satu kolom bersih seperti pengaturan bawaan Ubuntu) agar ringkas dan bebas dari tombol yang membingungkan:
+text
++-------------------------------------------------------------------+
+
+|  [≡]                         Murup                        [?] [×] |
++-------------------------------------------------------------------+
+
+|                                                                   |
+|  Perangkat & Berkas                                               |
+|  +-------------------------------------------------------------+  |
+|  | Perangkat USB           | [ Kingston DataTraveler 32GB  v ] |  |
+|  |-------------------------------------------------------------|  |
+|  | Berkas Citra (ISO/IMG)  | [ ubuntu-24.04.1-desktop.iso  📁] |  |
+|  |-------------------------------------------------------------|  |
+|  | Validasi Checksum       | [ SHA256: Cocok ✓               ] |  |
+|  +-------------------------------------------------------------+  |
+|                                                                   |
+|  Opsi Format                                                      |
+|  +-------------------------------------------------------------+  |
+|  | Skema Partisi           | [ GPT (UEFI)                  v ] |  |
+|  |-------------------------------------------------------------|  |
+|  | Sistem Berkas           | [ FAT32 (Default)             v ] |  |
+|  |-------------------------------------------------------------|  |
+|  | Label Volume            | [ UBUNTU_24_04                  ] |  |
+|  +-------------------------------------------------------------+  |
+|                                                                   |
+|  [==================== 68% (142 MB/s) ====================]      |
+|  Menulis blok data ke /dev/sdb1... (Sisa waktu: 00:42)            |
+|                                                                   |
+|  [ > Lihat Log Proses ]                        [     Mulai     ]  |
++-------------------------------------------------------------------+
+Use code with caution.
+
+2. Struktur Proyek (Python + GTK4)
+
+Untuk pengembangan tercepat di Ubuntu 24.04 (yang sudah membawa Python 3.12 dan GTK4 secara bawaan), gunakan struktur berikut:
+Show Code
+Download diagram SVG
+
+3. Contoh Kode Awal (UI & Deteksi USB)
+
+Berikut adalah kerangka dasar untuk menampilkan antarmuka Libadwaita dan mendeteksi flashdisk USB secara aman (mengabaikan SSD/NVMe internal):
+
+A. murup/device_manager.py (Deteksi USB Aman)
+
+python
+import json
+import subprocess
+
+def get_usb_drives():
+    """Mengambil daftar perangkat USB removable menggunakan lsblk."""
+    cmd = ["lsblk", "-J", "-o", "NAME,MODEL,SIZE,TRAN,RM,TYPE,MOUNTPOINT"]
+    result = subprocess.run(cmd, capture_output=True, text=True, check=True)
+    data = json.loads(result.stdout)
+    
+    usb_devices = []
+    for dev in data.get("blockdevices", []):
+        # Filter hanya tipe 'disk', transport 'usb', dan removable (RM=True)
+        if dev.get("type") == "disk" and dev.get("tran") == "usb" and dev.get("rm"):
+            usb_devices.append({
+                "path": f"/dev/{dev['name']}",
+                "label": f"{dev.get('model', 'USB Drive').strip()} ({dev['size']}) - /dev/{dev['name']}"
+            })
+    return usb_devices
+Use code with caution.
+
+B. murup/window.py (Antarmuka GTK4 + Libadwaita)
+
+python
+import gi
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Gtk, Adw
+from .device_manager import get_usb_drives
+
+class MurupWindow(Adw.ApplicationWindow):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.set_title("Murup")
+        self.set_default_size(520, 480)
+
+        # Layout utama
+        toolbar_view = Adw.ToolbarView()
+        header = Adw.HeaderBar()
+        toolbar_view.add_top_bar(header)
+
+        page = Adw.PreferencesPage()
+        
+        # Grup 1: Perangkat & ISO
+        group_source = Adw.PreferencesGroup(title="Perangkat & Berkas")
+        
+        self.usb_row = Adw.ComboRow(title="Perangkat USB")
+        self.refresh_usb_list()
+        group_source.add(self.usb_row)
+
+        self.iso_row = Adw.ActionRow(title="Berkas Citra (ISO/IMG)", subtitle="Belum ada berkas dipilih")
+        btn_browse = Gtk.Button(icon_name="folder-open-symbolic", valign=Gtk.Align.CENTER)
+        btn_browse.connect("clicked", self.on_select_iso)
+        self.iso_row.add_suffix(btn_browse)
+        group_source.add(self.iso_row)
+
+        page.add(group_source)
+
+        # Grup 2: Opsi Format
+        group_format = Adw.PreferencesGroup(title="Opsi Partisi")
+        self.scheme_row = Adw.ComboRow(title="Skema Partisi")
+        self.scheme_row.set_model(Gtk.StringList.new(["GPT (UEFI)", "MBR (BIOS / UEFI-CSM)"]))
+        group_format.add(self.scheme_row)
+        page.add(group_format)
+
+        # Tombol Mulai
+        btn_start = Gtk.Button(label="Mulai", margin_top=16, margin_bottom=16, margin_start=24, margin_end=24)
+        btn_start.add_css_class("suggested-action")
+        btn_start.add_css_class("pill")
+        
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        box.append(page)
+        box.append(btn_start)
+        
+        toolbar_view.set_content(box)
+        self.set_content(toolbar_view)
+
+    def refresh_usb_list(self):
+        drives = get_usb_drives()
+        labels = [d["label"] for d in drives] if drives else ["Tidak ada USB terdeteksi"]
+        self.usb_row.set_model(Gtk.StringList.new(labels))
+
+    def on_select_iso(self, button):
+        dialog = Gtk.FileDialog(title="Pilih Berkas ISO atau IMG")
+        dialog.open(self, None, self.on_iso_selected)
+
+    def on_iso_selected(self, dialog, result):
+        try:
+            file = dialog.open_finish(result)
+            if file:
+                self.iso_row.set_subtitle(file.get_path())
+        except Exception:
+            pass
+Use code with caution.
+
+4. Logika Teknis: Penanganan ISO Linux vs ISO Windows
+
+Keunggulan utama Murup dibanding alat bawaan Ubuntu terletak pada pembedaan metode penulisan berdasarkan isi berkas ISO:
+
+Skenario A: ISO Linux (Ubuntu, Fedora, Arch, dll.)
+
+ISO Linux modern menggunakan format Hybrid ISO.
+1. Unmount semua partisi aktif pada USB target (umount /dev/sdX*).
+2. Tulis langsung secara raw menggunakan penulisan blok berkecepatan tinggi (setara dd bs=4M status=progress oflag=sync).
+3. Panggil partprobe /dev/sdX agar kernel membaca tabel partisi baru.
+
+Skenario B: ISO Windows 10 / 11
+
+ISO Windows tidak bersifat hybrid dan memiliki berkas sources/install.wim yang ukurannya sering kali lebih dari 4 GB (melebihi batas maksimum ukuran berkas pada partisi FAT32, padahal UEFI standar hanya bisa booting dari FAT32).
+Alur otomatis di belakang layar saat Murup mendeteksi folder /sources/install.wim:
+1. Buat Tabel Partisi GPT/MBR: Buat dua partisi pada USB:
+	• Partisi 1 (Data Utama): Ukuran penuh dikurangi 1 MB, diformat sebagai NTFS.
+	• Partisi 2 (Bootloader UEFI): Ukuran 1 MB di ujung drive, diformat sebagai FAT32 dengan flag boot, esp.
+2. Ekstrak Isi ISO: Mount berkas ISO Windows secara read-only, lalu salin seluruh isinya ke Partisi 1 (NTFS).
+3. Suntikkan UEFI:NTFS: Tulis citra bootloader open-source UEFI:NTFS (milik proyek Rufus/pbatard) ke Partisi 2 (FAT32) agar firmware UEFI bisa membaca sistem berkas NTFS pada Partisi 1 dan menjalankan installer Windows.
+
+5. Kebutuhan Dependensi di Ubuntu 24.04
+
+Untuk menjalankan dan mengembangkan proyek ini secara lokal di Ubuntu 24.04, paket sistem yang perlu diinstal adalah:
+bash
+sudo apt update
+sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-adw-1 parted dosfstools ntfs-3g p7zip-full
+Use code with caution.
+6. Persistent Storage (Penyimpanan Persisten)
+
+Persistent storage adalah fitur MVP (PRD bagian 4B) dan hanya berlaku untuk ISO Linux hybrid yang memakai mekanisme casper (Ubuntu/Debian) atau live-boot (Debian). ISO Windows tidak mendukung persistent.
+Implementasi kode: `murup/persistence.py` (layout, grub.cfg, eksekusi), dipanggil dari `murup/privileged.py` setelah raw write.
+
+6.1 Mekanisme di balik layar
+
+Ubuntu/Casper (Ubuntu 20.04+ termasuk 24.04):
+• Parameter boot `persistent` pada baris `linux` di grub.cfg (BIOS: `txt.cfg`/syslinux). Opsional `persistent-path=/folder` bila penyimpanan bukan di root.
+• Penyimpanan dapat berupa:
+  - Partisi berlabel `casper-rw` (ext4, disarankan, ukuran bebas > 4 GiB).
+  - File `casper-rw` di root partisi FAT32 (maks 4 GiB karena batas ukuran file FAT32).
+• Opsional partisi/file `home-rw` (ext4) untuk memisahkan /home dari overlay root.
+• Hanya SATU partisi `casper-rw` per mesin — jangan menyiapkan dua USB persistent sekaligus.
+
+Debian live-boot:
+• Partisi berlabel `persistence` (ext4) + file `persistence.conf` di root berisi `/ union` (bisa ditambah baris lain untuk /home).
+• Parameter boot `persistence`.
+
+6.2 Skema partisi Murup
+
+Pilihan 1 — Persistent berbasis partisi (rekomendasi, ukuran bebas > 4 GiB):
+Karena ISO Linux ditulis raw (dd), partisi ISO bersifat iso9660 read-only dan tidak boleh diubah. Murup memakai ruang bebas setelah partisi ISO: partisi persistent dibuat di ekor disk, ditambah partisi boot FAT32 yang memuat grub2 + grub.cfg kustom (pola mirip grub-n-iso). Kernel dimuat dari partisi ISO sambil menyertakan `persistent`.
+
+Tata letak akhir USB (GPT):
++---------------------------------------------------------------+
+| p1: iso9660 (isi ISO, di-shrink sampai ukuran ISO + slack)    |
++---------------------------------------------------------------+
+| p2: ext4, label "casper-rw"  <- ruang persistent (pilihan user)|
++---------------------------------------------------------------+
+| p3: vfat FAT32 512 MiB, label "MURUP_BOOT", flag boot+esp      |
+|     isi: grub2 (UEFI x86_64-efi) + syslinux (BIOS) + grub.cfg  |
++---------------------------------------------------------------+
+Bila user menyalakan "Pisahkan /home": p2 = `casper-rw`, p3 = `home-rw` (ext4), p4 = boot.
+
+Isi grub.cfg kustom (dibuat otomatis, UEFI):
+  menuentry "Ubuntu Live (persistent)" {
+      linux (hd0,gpt1)/casper/vmlinuz boot=casper persistent persistent-path=/ quiet splash ---
+      initrd (hd0,gpt1)/casper/initrd
+  }
+  menuentry "Ubuntu Live (tanpa persistent / recovery)" {
+      linux (hd0,gpt1)/casper/vmlinuz boot=casper quiet splash ---
+      initrd (hd0,gpt1)/casper/initrd
+  }
+Catatan: pada BIOS pakai syslinux dengan entri sama (kernel /casper/vmlinuz, append ... persistent) atau grub2 mode i386-pc dengan bios_grub partition.
+
+Pilihan 2 — Persistent berbasis file (maks 4 GiB, hanya mode extract):
+Dipakai bila ruang sisa USB < 4 GiB atau user ingin tetap FAT32. Berbeda dengan mode raw, mode ini menyalin isi ISO ke partisi FAT32/exFAT/NTFS (seperti Rufus ISO mode) lalu mengedit konfigurasi boot:
+1. Salin isi ISO ke partisi data.
+2. Buat file `casper-rw` di root (fallocate -l NNiB, mkfs.ext4 -F casper-rw).
+3. Edit /boot/grub/grub.cfg dan /isolinux/txt.cfg: tambahkan `persistent` pada baris kernel entri "Try Ubuntu".
+4. Untuk Debian: buat file `persistence` (ext4) + `persistence.conf` berisi `/ union`, boot param `persistence`.
+
+Perbandingan:
++--------------------------+---------------------+-----------------------+
+|                          | Partisi (Pilihan 1) | File (Pilihan 2)      |
++--------------------------+---------------------+-----------------------+
+| Ukuran maks              | sisa ruang USB      | 4 GiB (FAT32)         |
+| Cara tulis ISO           | raw dd + grub kustom| extract ke partisi    |
+| Edit grub.cfg            | di partisi boot      | di partisi data       |
+| BIOS + UEFI              | ya (syslinux + grub) | ya                    |
+| Kompleksitas implementasi| tinggi               | sedang                |
++--------------------------+---------------------+-----------------------+
+
+6.3 UI
+• SwitchRow "Penyimpanan Persisten (Persistent Storage)" — default OFF.
+• Saat ON: Scale/SpinRow "Ukuran" 1 GiB .. (sisa ruang - 0.5 GiB), default 10 GiB atau 50% sisa (mana yang lebih kecil).
+• SwitchRow "Pisahkan /home (home-rw)" — opsional.
+• Info dinamis: "Sisa ruang USB: 27,4 GiB — maks persistent 26,9 GiB"; peringatan bila ukuran > 4 GiB → otomatis pakai Pilihan 1 (partisi).
+• Jika ISO tidak mendukung (Windows/tanpa /casper) → switch dinonaktifkan dengan tooltip penjelasan.
+
+6.4 Alur eksekusi
+1. Deteksi jenis ISO sebelum menulis: ada /casper/vmlinuz → casper (Ubuntu); ada /live/ atau /d-i/ → live-boot (Debian); ada /sources/install.wim → Windows (persistent tidak didukung).
+2. Hitung ukuran ISO dan ruang bebas USB; validasi minimal ISO + 1 GiB slack. Jika tidak cukup → tolak dengan pesan jelas.
+3. Unmount semua partisi pada perangkat target (udisksctl/umount).
+4. Tulis ISO raw (dd bs=4M oflag=sync) lalu `partprobe` / `blockdev --rereadpt`, tunggu udev settle.
+5. Untuk Pilihan 1:
+   a. `sgdisk -e /dev/sdX` (pindahkan GPT backup ke ujung disk), shrink partisi iso9660 ke ukuran ISO + slack via `sgdisk -d/-n` (partisi baru pada offset yang sama, ukuran lebih kecil) atau `parted resizepart`.
+   b. Buat partisi ext4 `casper-rw` sebesar pilihan user (`sgdisk -n 0:0:+XG -t 0:8300`), `mkfs.ext4 -L casper-rw`.
+   c. Bila pisah home: partisi `home-rw` ext4.
+   d. Buat partisi FAT32 512 MiB (`-t 0:EF00`), `mkfs.vfat -F32 -n MURUP_BOOT`.
+   e. Pasang, `grub-install --target=x86_64-efi --efi-directory=<mnt> --removable --no-nvram`, salin modul grub + tulis grub.cfg kustom di <mnt>/EFI/BOOT/grub.cfg (dan <mnt>/grub/grub.cfg); untuk BIOS pasang syslinux ke MBR (`syslinux --install <part>` atau grub i386-pc + bios_grub).
+6. Untuk Pilihan 2: salin isi ISO, buat file casper-rw, patch grub.cfg/txt.cfg.
+7. Verifikasi: `blkid` memastikan label `casper-rw` ada, `mount` uji baca, tampilkan ringkasan di log UI; untuk Debian tulis `persistence.conf`.
+
+6.5 Contoh kode (persistence.py)
+```python
+import subprocess, tempfile
+from pathlib import Path
+
+def detect_persistence_kind(iso_mount: Path) -> str | None:
+    """Dipanggil pada ISO yang sudah di-mount read-only."""
+    if (iso_mount / "casper" / "vmlinuz").exists() or (iso_mount / "casper" / "vmlinuz.efi").exists():
+        return "casper"          # Ubuntu / turunan
+    if (iso_mount / "live").is_dir() and (iso_mount / "d-i").is_dir():
+        return "live-boot"       # Debian live
+    return None                  # Windows / lainnya
+
+GRUB_CFG_TEMPLATE = """\
+search --no-floppy --set=root --file /casper/vmlinuz
+menuentry "Try or Install (persistent)" {{
+    linux /casper/vmlinuz boot=casper {persist} quiet splash ---
+    initrd /casper/initrd
+}}
+menuentry "Try or Install (tanpa persistensi)" {{
+    linux /casper/vmlinuz boot=casper quiet splash ---
+    initrd /casper/initrd
+}}
+"""
+
+def make_partition_persistence(device: str, iso_size_bytes: int, size_gib: float,
+                               separate_home: bool = False, kind: str = "casper"):
+    """Pilihan 1: shrink partisi ISO, buat partisi persistent + partisi boot."""
+    # 1. Backup GPT ke akhir disk sebelum membuat partisi baru
+    subprocess.run(["sgdisk", "-e", device], check=True)
+
+    # 2. Shrink partisi iso9660 (partisi 1) ke ukuran ISO + slack 8 MiB
+    #    (membaca start sector dulu agar offset tidak berubah)
+    start = _part_start_sector(device, 1)
+    sectors = (iso_size_bytes + 8 * 1024 * 1024) // 512
+    subprocess.run(["sgdisk", "-d", "1", "-n", f"1:{start}:+{sectors}", "-t", "1:0700", device], check=True)
+
+    # 3. Partisi persistent (ext4)
+    label = "casper-rw" if kind == "casper" else "persistence"
+    subprocess.run(["sgdisk", "-n", f"0:0:+{size_gib}G", "-t", "0:8300",
+                    "-c", f"0:{label}", device], check=True)
+    persist_part = _last_partition(device)
+    subprocess.run(["mkfs.ext4", "-F", "-L", label, persist_part], check=True)
+
+    if separate_home:
+        subprocess.run(["sgdisk", "-n", "0:0:+4G", "-t", "0:8300", "-c", "0:home-rw", device], check=True)
+        subprocess.run(["mkfs.ext4", "-F", "-L", "home-rw", _last_partition(device)], check=True)
+
+    # 4. Partisi boot FAT32 untuk grub2/syslinux + grub.cfg kustom
+    subprocess.run(["sgdisk", "-n", "0:0:+512M", "-t", "0:EF00", "-c", "0:MURUP_BOOT", device], check=True)
+    boot_part = _last_partition(device)
+    subprocess.run(["mkfs.vfat", "-F32", "-n", "MURUP_BOOT", boot_part], check=True)
+
+    with tempfile.TemporaryDirectory() as mnt:
+        subprocess.run(["mount", boot_part, mnt], check=True)
+        try:
+            subprocess.run(["grub-install", "--target=x86_64-efi", f"--efi-directory={mnt}",
+                            "--no-nvram", "--removable", device], check=True)
+            persist = "persistent persistent-path=/" if kind == "casper" else "persistence"
+            Path(mnt, "EFI", "BOOT", "grub.cfg").write_text(GRUB_CFG_TEMPLATE.format(persist=persist))
+            if kind == "live-boot":
+                Path(mnt, "persistence.conf").write_text("/ union\n")
+        finally:
+            subprocess.run(["umount", mnt], check=False)
+```
+(Fungsi bantu `_part_start_sector`, `_last_partition` membaca `sgdisk -i`/`lsblk -J`; penanganan Debian menulis persistence.conf di partisi `persistence`.)
+
+6.6 Dependensi tambahan
+```bash
+sudo apt install gdisk e2fsprogs grub2-common grub-efi-amd64-bin syslinux extlinux
+```
+Paket sudah tersedia di repo Ubuntu 24.04 dan terpasang di sistem pengembangan; `mkfs.ext4` (e2fsprogs), `sgdisk` (gdisk), `grub-install` sudah ada.
+
+6.7 Batasan & catatan keamanan
+• Persistent tidak didukung untuk ISO Windows dan ISO non-hybrid.
+• Mode raw tidak mengubah isi partisi ISO; seluruh konfigurasi persistent berada di partisi MURUP_BOOT sehingga aman dibaca ulang.
+• Hanya satu USB persistent yang boleh terpasang saat boot (konflik label casper-rw).
+• Hapus persistent = cukup format ulang partisi casper-rw atau buat USB ulang.
+• Semua operasi partisi berjalan di bawah privilege Polkit (pkexec) seperti alur flashing biasa.

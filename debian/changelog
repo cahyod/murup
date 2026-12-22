@@ -1,0 +1,10 @@
+murup (0.1.0) noble; urgency=medium
+
+  * Rilis awal: pembuatan USB bootable dari ISO Linux/Windows
+  * Deteksi USB aman (proteksi disk internal), validasi checksum
+  * Opsi skema GPT/MBR dan sistem berkas FAT32/NTFS/exFAT
+  * Persistent storage casper/live-boot dengan partisi casper-rw +
+    MURUP_BOOT, verifikasi filesystem, kunci perangkat
+  * GUI GTK4 + Libadwaita dan CLI (murup --iso ... --device ...)
+
+ -- Murup Project <wecare@cahyo.web.id>  Tue, 22 Dec 2026 12:00:00 +0700

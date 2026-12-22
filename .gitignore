@@ -1,0 +1,7 @@
+build/
+build-deb/
+build-deb-root/
+dist/
+*.pyc
+__pycache__/
+.mypy_cache/
