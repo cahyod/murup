@@ -134,10 +134,11 @@ def flash(args) -> int:
     emit({"event": "stage", "stage": "write"})
     _write_raw(iso, device, info.size_bytes)
 
-    # 3. Baca ulang tabel partisi
-    subprocess.run(["partprobe", device], capture_output=True)
+    # 3. Pastikan partisi ISO yang baru muncul tidak ter-auto-mount, lalu
+    #    minta kernel membaca tabel partisi sebelum tahap persistent.
+    persistence._unmount_all(device, log=log)
     subprocess.run(["udevadm", "settle"], capture_output=True)
-    time.sleep(0.5)
+    time.sleep(1.0)
 
     result: dict = {
         "device": device,

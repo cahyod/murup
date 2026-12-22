@@ -1,6 +1,7 @@
 """Jendela utama Murup - GTK4 + Libadwaita (Adw.PreferencesPage)."""
 from __future__ import annotations
 
+import os
 import threading
 from pathlib import Path
 
@@ -38,6 +39,13 @@ class MurupWindow(Adw.ApplicationWindow):
         self._checksum_text: str | None = None
         self._busy = False
         self._flash_finished = False
+        self._log_path = Path(
+            os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state")
+        ) / "murup" / "murup.log"
+        try:
+            self._log_path.parent.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            self._log_path = Path("/tmp/murup.log")
 
         toolbar_view = Adw.ToolbarView()
         header = Adw.HeaderBar()
@@ -543,4 +551,10 @@ class MurupWindow(Adw.ApplicationWindow):
     def _append_log(self, message: str) -> None:
         buffer = self.log_view.get_buffer()
         now = GLib.DateTime.new_now_local().format("%H:%M:%S")
-        buffer.insert(buffer.get_end_iter(), f"[{now}] {message}\n")
+        line = f"[{now}] {message}"
+        buffer.insert(buffer.get_end_iter(), f"{line}\n")
+        try:
+            with open(self._log_path, "a", encoding="utf-8") as handle:
+                handle.write(line + "\n")
+        except OSError:
+            pass

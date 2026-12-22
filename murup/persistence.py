@@ -236,10 +236,20 @@ def _last_partition_number(device: str) -> int:
     return max(numbers)
 
 
-def _reread_partition_table(device: str) -> None:
-    for cmd in (["partprobe", device], ["blockdev", "--rereadpt", device],
-                ["udevadm", "settle"]):
-        subprocess.run(cmd, capture_output=True, text=True, check=False)
+def _reread_partition_table(device: str, log=print) -> None:
+    """Minta kernel membaca ulang tabel partisi (beberapa metode cadangan)."""
+    for cmd in (
+        ["partprobe", device],
+        ["blockdev", "--rereadpt", device],
+        ["partx", "-u", device],
+    ):
+        result = subprocess.run(cmd, capture_output=True, text=True)
+        message = _unwrap(result.stderr or result.stdout or "")
+        if result.returncode == 0:
+            log(f"{cmd[0]}: tabel partisi dimuat ulang")
+            break
+        log(f"{cmd[0]} gagal: {message}")
+    subprocess.run(["udevadm", "settle"], capture_output=True)
 
 
 def _write_boot_files(mountpoint: str, kind: str, kernel: str, initrd: str,
@@ -439,18 +449,24 @@ def _verify_filesystem(path: str, fstype: str) -> bool:
 
 
 def _wait_partition(device: str, path: str, expected_bytes: int, log=print,
-                    attempts: int = 10) -> int:
-    """Tunggu kernel/udev mengenali partisi baru dengan ukuran yang benar."""
+                    attempts: int = 20) -> int:
+    """Tunggu kernel/udev mengenali partisi baru; gagal = hentikan proses."""
     size = 0
     for _ in range(attempts):
-        size = _blockdev_size(path)
-        if size and abs(size - expected_bytes) <= 8 * MIB:
-            return size
-        subprocess.run(["partprobe", device], capture_output=True)
-        subprocess.run(["udevadm", "settle"], capture_output=True)
+        if os.path.exists(path):
+            size = _blockdev_size(path)
+            if size and abs(size - expected_bytes) <= 8 * MIB:
+                return size
+        # perangkat bisa ter-auto-mount / tabel masih dipakai: bersihkan lagi
+        _unmount_all(device, log=log)
+        _reread_partition_table(device, log=lambda _m: None)
         time.sleep(0.5)
-    log(f"peringatan: ukuran {path} terdeteksi {size} B, diharapkan {expected_bytes} B")
-    return size
+    raise PersistenceError(
+        f"Kernel belum mengenali partisi baru {path} (terdeteksi {size or 0} B, "
+        f"diharapkan {expected_bytes} B). Perangkat tampak masih dipakai sistem. "
+        "Cabut lalu colok ulang USB, kemudian ulangi proses (ISO sudah tertulis, "
+        "centang persistent lagi dan mulai)."
+    )
 
 
 def _partition_type_code(device: str, number: int) -> str | None:

@@ -85,6 +85,9 @@ def stream_worker(argv: list[str], on_event: Callable[[dict], None]) -> dict:
     if proc.stdout:
         proc.stdout.close()
     code = proc.wait()
+    for line in (stderr or "").splitlines():
+        if line.strip():
+            on_event({"event": "log", "message": line.strip()})
     if code != 0:
         detail = error_message or (stderr.strip() or f"worker berhenti dengan kode {code}")
         if code == 126 or code == 127:
